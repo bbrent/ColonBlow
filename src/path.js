@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { chainPieces } from './track.js';
+import { chainPieces, buildCoil } from './track.js';
 
 export function recenterBy(points, offset) {
   return points.map((p) => p.clone().sub(offset));
@@ -56,20 +56,16 @@ export function generatePath(level = 0, tubeRadius = 1) {
     points.push(new THREE.Vector3(1.2, 1.8, 0.9));
     points.push(new THREE.Vector3(0.8, 0, 0.2));
 
-    const rest = chainPieces(points[points.length - 1], tubeRadius, [
-      { type: 'coil', params: { turns: 4, pitchMul: 4.2, radiusMul: 3.4, taper: 0.8 } },
-    ]);
-    const coilEnd = rest[rest.length - 1];
-    points.push(...rest.slice(1));
+    const coil = buildCoil(points[points.length - 1], tubeRadius, { turns: 4, pitchMul: 4.2, radiusMul: 3.4, taper: 0.8 });
+    points.push(...coil.points.slice(1));
 
     // large intestine framed wide of the coil so it never overlaps it.
     // The ascending colon genuinely climbs back up from botY to topY —
     // real anatomy, and it's what forces a second tilt to get past.
-    const coilRadius = tubeRadius * 3.4;
-    const cx = coilRadius * 2.1;
-    const topY = coilEnd.y + coilRadius * 1.1;
-    const botY = coilEnd.y - coilRadius * 2.6;
-    points.push(new THREE.Vector3(0.8, coilEnd.y - 0.5, 0.2));
+    const cx = coil.coilRadius * 2.1;
+    const topY = coil.endY + coil.coilRadius * 1.1;
+    const botY = coil.endY - coil.coilRadius * 2.6;
+    points.push(new THREE.Vector3(0.8, coil.endY - 0.5, 0.2));
     points.push(new THREE.Vector3(cx, botY, 0));
     points.push(new THREE.Vector3(cx, topY, 0));
     points.push(new THREE.Vector3(0, topY + cx * 0.15, 0));

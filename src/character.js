@@ -4,6 +4,19 @@ function makeSkinMaterial(color, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.6, transparent: true, opacity: 1, ...extra });
 }
 
+// A mirrored pair of simple dark dot eyes, sharing one geometry/material —
+// the look used by worm, fox, and bird, which otherwise have nothing else
+// in common about their face shape.
+function addDotEyes(group, { x, y, z, radius = 0.18 }) {
+  const geo = new THREE.SphereGeometry(radius, 8, 8);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+  const left = new THREE.Mesh(geo, mat);
+  left.position.set(-x, y, z);
+  const right = new THREE.Mesh(geo, mat);
+  right.position.set(x, y, z);
+  group.add(left, right);
+}
+
 // Recenters an authored creature group on the origin and uniformly scales
 // it to `targetHeight` — the actual bounding-box height of that level's
 // tract curve — so the maze always nests inside the creature's silhouette
@@ -45,13 +58,7 @@ export function buildWorm(targetHeight) {
     seg.position.z = Math.sin(f * Math.PI * 2) * 0.4;
     group.add(seg);
   }
-  const eyeGeo = new THREE.SphereGeometry(0.22, 8, 8);
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.55, 8.6, 1.3);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.55;
-  group.add(eyeL, eyeR);
+  addDotEyes(group, { x: 0.55, y: 8.6, z: 1.3, radius: 0.22 });
 
   // mouth: a small round pucker at the tip of the head segment
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3a1410 }));
@@ -154,13 +161,7 @@ export function buildFox(targetHeight) {
   earR.position.x = 1;
   group.add(earL, earR);
 
-  const eyeGeo = new THREE.SphereGeometry(0.18, 8, 8);
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.55, 9.4, 1.45);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.55;
-  group.add(eyeL, eyeR);
+  addDotEyes(group, { x: 0.55, y: 9.4, z: 1.45, radius: 0.18 });
 
   const limbMat = makeSkinMaterial(color);
   mats.push(limbMat);
@@ -263,13 +264,7 @@ export function buildBird(targetHeight) {
   head.position.set(0, 8.3, 0.3);
   group.add(head);
 
-  const eyeGeo = new THREE.SphereGeometry(0.16, 8, 8);
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.5, 8.55, 1.2);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = 0.5;
-  group.add(eyeL, eyeR);
+  addDotEyes(group, { x: 0.5, y: 8.55, z: 1.2, radius: 0.16 });
 
   // beak: two wedge cones forming an open upper/lower mandible — the
   // defining feature the user asked for on this species

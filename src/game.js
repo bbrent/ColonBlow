@@ -84,6 +84,15 @@ export class Game {
     this._bindInput();
   }
 
+  // Every segment's obstacles share one geometry/material across however
+  // many instances it has, so disposing the first one's is enough.
+  _disposeObstacles(seg) {
+    const first = seg.obstacles[0];
+    if (!first) return;
+    first.mesh.geometry.dispose();
+    first.mesh.material.dispose();
+  }
+
   _disposeLevel() {
     if (!this.course) return;
     for (const seg of this.course.segments) {
@@ -91,21 +100,14 @@ export class Game {
         this.mazeGroup.remove(seg.tubeMesh, seg.obstacleGroup);
         seg.tubeMesh.geometry.dispose();
         seg.tubeMesh.material.dispose();
-        if (seg.obstacles[0]) {
-          seg.obstacles[0].mesh.geometry.dispose();
-          seg.obstacles[0].mesh.material.dispose();
-        }
       } else {
         this.mazeGroup.remove(seg.group);
         seg.wall.geometry.dispose();
         seg.wallMaterial.dispose();
         for (const child of seg.valveGroup.children) child.geometry.dispose();
         seg.valveMaterial.dispose();
-        if (seg.obstacles[0]) {
-          seg.obstacles[0].mesh.geometry.dispose();
-          seg.obstacles[0].mesh.material.dispose();
-        }
       }
+      this._disposeObstacles(seg);
     }
     this.mazeGroup.remove(this.character.group);
     for (const m of this.character.opaqueMaterials) m.dispose();
@@ -180,10 +182,22 @@ export class Game {
 
     this.character.setSkinOpacity(1);
     this.character.group.visible = true;
-    this.food.visible = false;
-    this.foodGlow.visible = false;
-    this.foodGlowOuter.visible = false;
-    this.foodLight.visible = false;
+    this._setFoodVisible(false);
+  }
+
+  // Camera stays locked at the level's framing position/look-at for every
+  // in-play state (reveal, tube, chamber, segment transition) — only the
+  // title/intro states actually move it.
+  _holdPlayCamera() {
+    this.camera.position.copy(this.playCameraPos);
+    this.camera.lookAt(0, 0, 0);
+  }
+
+  _setFoodVisible(v) {
+    this.food.visible = v;
+    this.foodGlow.visible = v;
+    this.foodGlowOuter.visible = v;
+    this.foodLight.visible = v;
   }
 
   // Resets per-segment runtime state when a course moves onto segment
@@ -365,14 +379,10 @@ export class Game {
         seg.valveLight.intensity = THREE.MathUtils.lerp(0, 1.6, p);
       }
     }
-    this.camera.position.copy(this.playCameraPos);
-    this.camera.lookAt(0, 0, 0);
+    this._holdPlayCamera();
     if (p >= 1) {
       for (const seg of this.course.segments) seg.obstacleGroup.visible = true;
-      this.food.visible = true;
-      this.foodGlow.visible = true;
-      this.foodGlowOuter.visible = true;
-      this.foodLight.visible = true;
+      this._setFoodVisible(true);
       this._setState(STATE.PLAY);
       this.hud.showMessage('GO! Drag to tilt the creature');
       setTimeout(() => this.hud.hideMessage(), 1400);
@@ -456,8 +466,7 @@ export class Game {
     this.foodGlowOuter.position.copy(playerPos);
     this.foodLight.position.copy(playerPos);
 
-    this.camera.position.copy(this.playCameraPos);
-    this.camera.lookAt(0, 0, 0);
+    this._holdPlayCamera();
 
     if (this.invuln > 0) this.invuln -= dt;
     if (this.invuln <= 0) {
@@ -504,8 +513,7 @@ export class Game {
     this.foodGlowOuter.position.copy(worldFoodPos);
     this.foodLight.position.copy(worldFoodPos);
 
-    this.camera.position.copy(this.playCameraPos);
-    this.camera.lookAt(0, 0, 0);
+    this._holdPlayCamera();
 
     if (this.invuln > 0) this.invuln -= dt;
     if (this.invuln <= 0) {
@@ -547,34 +555,24 @@ export class Game {
       return;
     }
     const finishedSeg = segs[this.segIndex];
-    this.food.visible = false;
-    this.foodGlow.visible = false;
-    this.foodGlowOuter.visible = false;
-    this.foodLight.visible = false;
+    this._setFoodVisible(false);
     this.pendingSegIndex = this.segIndex + 1;
     this._setState(STATE.SEGMENT_TRANSITION);
     this.hud.showMessage(`Entering the ${finishedSeg.label.toUpperCase()}...`);
   }
 
   _updateSegmentTransition(dt) {
-    this.camera.position.copy(this.playCameraPos);
-    this.camera.lookAt(0, 0, 0);
+    this._holdPlayCamera();
     if (this.stateTime >= SEGMENT_TRANSITION_TIME) {
       this.hud.hideMessage();
       this._enterSegment(this.pendingSegIndex);
-      this.food.visible = true;
-      this.foodGlow.visible = true;
-      this.foodGlowOuter.visible = true;
-      this.foodLight.visible = true;
+      this._setFoodVisible(true);
       this._setState(STATE.PLAY);
     }
   }
 
   _onLevelWon() {
-    this.food.visible = false;
-    this.foodGlow.visible = false;
-    this.foodGlowOuter.visible = false;
-    this.foodLight.visible = false;
+    this._setFoodVisible(false);
     const isLast = this.levelIndex >= LEVELS.length - 1;
     if (isLast) {
       this._setState(STATE.WIN);
