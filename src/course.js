@@ -1,28 +1,6 @@
 import * as THREE from 'three';
-import { buildCoil, boxCenter, recenterBy, boundsHeight } from './path.js';
-
-// Centers a new chamber directly "below" (along the previous segment's own
-// exit direction) the point it connects to, so that point sits ON the new
-// sphere's surface regardless of its radius — the same trick buildFoxCourse
-// uses for its esophagus->stomach seam, generalized so chambers can chain
-// into each other (crop -> gizzard) and not just follow a tube.
-function chamberFrom(prevEnd, prevDir, radius) {
-  const center = prevEnd.clone().addScaledVector(prevDir, radius);
-  const entryDir = prevEnd.clone().sub(center).normalize();
-  return { center, entryDir };
-}
-
-function exitPoint(center, valveDir, radius) {
-  return center.clone().addScaledVector(valveDir, radius);
-}
-
-function chamberBoundsProxies(center, radius) {
-  return [1, -1].flatMap((s) =>
-    [new THREE.Vector3(radius * s, 0, 0), new THREE.Vector3(0, radius * s, 0), new THREE.Vector3(0, 0, radius * s)].map((v) =>
-      v.add(center)
-    )
-  );
-}
+import { boxCenter, recenterBy, boundsHeight } from './path.js';
+import { chainPieces, exitDir, buildCoil, chamberLink, chamberExitPoint, chamberBoundsProxies } from './track.js';
 
 // A "course" is an ordered list of segments, each a distinct gameplay
 // mode. Most levels are a single tube segment (unchanged tilt-and-roll).
@@ -30,23 +8,21 @@ function chamberBoundsProxies(center, radius) {
 // (esophagus), then has to actively roll the food around a free-roam
 // chamber (stomach) to find the exit valve, then rides another tube
 // (coiled small intestine + colon) to the finish. Everything is built in
-// one shared coordinate space so the segments connect seamlessly, then
+// one shared coordinate space so the segments connect seamlessly — each
+// tube run itself assembled from the reusable track.js pieces — then
 // recentered together so camera/character scaling still works the same
 // way as a single-segment course.
 export function buildFoxCourse(tubeRadius) {
-  const esoPoints = [
-    new THREE.Vector3(0, 10, 0),
-    new THREE.Vector3(0.5, 8.2, -0.4),
-    new THREE.Vector3(-0.3, 6.4, 0.3),
-    new THREE.Vector3(0.3, 4.8, 0.2),
-  ];
+  const esoPoints = chainPieces(new THREE.Vector3(0, 10, 0), tubeRadius, [
+    { type: 'straight', params: { drop: 5.2, segments: 3, xAmp: 0.5, zAmp: 0.4, xFreq: 2.4, zFreq: 1.8 } },
+  ]);
 
   const stomachRadius = tubeRadius * 7.5;
   const esoEnd = esoPoints[esoPoints.length - 1];
-  const esoDir = esoEnd.clone().sub(esoPoints[esoPoints.length - 2]).normalize();
-  const { center: stomachCenter, entryDir } = chamberFrom(esoEnd, esoDir, stomachRadius);
+  const esoDir = exitDir(esoPoints);
+  const { center: stomachCenter, entryDir } = chamberLink(esoEnd, esoDir, stomachRadius);
   const valveDir = new THREE.Vector3(0.8, -0.55, 0.5).normalize();
-  const valveExitPoint = exitPoint(stomachCenter, valveDir, stomachRadius);
+  const valveExitPoint = chamberExitPoint(stomachCenter, valveDir, stomachRadius);
 
   const coil = buildCoil(valveExitPoint, tubeRadius, { turns: 4, pitchMul: 4.2, radiusMul: 3.4, taper: 0.8 });
   const colonPoints = [...coil.points];
@@ -94,24 +70,21 @@ export function buildFoxCourse(tubeRadius) {
 // off the previous one's valve rather than off a tube, which is the real
 // test of whether the multi-segment system generalizes past one organ.
 export function buildBirdCourse(tubeRadius) {
-  const esoPoints = [
-    new THREE.Vector3(0, 9, 0),
-    new THREE.Vector3(0.4, 7.3, -0.3),
-    new THREE.Vector3(-0.3, 5.6, 0.3),
-    new THREE.Vector3(0.2, 4.2, 0.1),
-  ];
+  const esoPoints = chainPieces(new THREE.Vector3(0, 9, 0), tubeRadius, [
+    { type: 'straight', params: { drop: 4.8, segments: 3, xAmp: 0.4, zAmp: 0.3, xFreq: 2.2, zFreq: 1.6 } },
+  ]);
   const esoEnd = esoPoints[esoPoints.length - 1];
-  const esoDir = esoEnd.clone().sub(esoPoints[esoPoints.length - 2]).normalize();
+  const esoDir = exitDir(esoPoints);
 
   const cropRadius = tubeRadius * 6.5;
-  const { center: cropCenter, entryDir: cropEntryDir } = chamberFrom(esoEnd, esoDir, cropRadius);
+  const { center: cropCenter, entryDir: cropEntryDir } = chamberLink(esoEnd, esoDir, cropRadius);
   const cropValveDir = new THREE.Vector3(0.7, -0.6, 0.4).normalize();
-  const cropExit = exitPoint(cropCenter, cropValveDir, cropRadius);
+  const cropExit = chamberExitPoint(cropCenter, cropValveDir, cropRadius);
 
   const gizzardRadius = tubeRadius * 5;
-  const { center: gizzardCenter, entryDir: gizzardEntryDir } = chamberFrom(cropExit, cropValveDir, gizzardRadius);
+  const { center: gizzardCenter, entryDir: gizzardEntryDir } = chamberLink(cropExit, cropValveDir, gizzardRadius);
   const gizzardValveDir = new THREE.Vector3(-0.6, -0.65, 0.5).normalize();
-  const gizzardExit = exitPoint(gizzardCenter, gizzardValveDir, gizzardRadius);
+  const gizzardExit = chamberExitPoint(gizzardCenter, gizzardValveDir, gizzardRadius);
 
   const coil = buildCoil(gizzardExit, tubeRadius, { turns: 2, pitchMul: 4.0, radiusMul: 3.0, taper: 0.85 });
   const intestinePoints = [...coil.points];

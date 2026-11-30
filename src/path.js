@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chainPieces } from './track.js';
 
 export function recenterBy(points, offset) {
   return points.map((p) => p.clone().sub(offset));
@@ -23,65 +24,13 @@ export function boundsHeight(points) {
   return box.max.y - box.min.y;
 }
 
-// A tube shaped as three deliberate zones: a short, gentle intro descent
-// (just enough that the player sees the food start moving, without
-// building real speed), then a real uphill climb, then the main descent
-// to the exit. The climb is what guarantees the level needs a tilt: a
-// smooth continuous sine hump was tried first, but a steep-enough intro
-// descent builds enough momentum to coast straight over a hump via plain
-// energy conservation — a real physics loophole, not a tuning nit. Hitting
-// the climb from near-rest (because the intro barely accelerates it)
-// closes that loophole while still giving the player a readable "it's
-// moving, now it's stuck" beat instead of a dead stop at t=0.
-function buildWave(
-  start,
-  { introDrop = 0.7, introFrac = 0.12, humpRise, humpFrac = 0.16, postDrop, segments = 28, xAmp = 1.1, zAmp = 0.9, xFreq = 3.1, zFreq = 2.3 }
-) {
-  const points = [];
-  const humpEnd = introFrac + humpFrac;
-  for (let i = 0; i <= segments; i++) {
-    const f = i / segments;
-    let y;
-    if (f <= introFrac) {
-      y = start.y - introDrop * (introFrac > 0 ? f / introFrac : 1);
-    } else if (f <= humpEnd) {
-      y = start.y - introDrop + humpRise * ((f - introFrac) / humpFrac);
-    } else {
-      y = start.y - introDrop + humpRise - postDrop * ((f - humpEnd) / (1 - humpEnd));
-    }
-    const x = start.x + Math.sin(f * Math.PI * xFreq) * xAmp;
-    const z = start.z + Math.cos(f * Math.PI * zFreq) * zAmp;
-    points.push(new THREE.Vector3(x, y, z));
-  }
-  return points;
-}
-
-// A descending spiral, its pitch and radius sized off the tube's own
-// radius so consecutive loops stay clearly separated even though the
-// tract is rendered translucent from outside — the #1 thing that made
-// early tight coils unreadable. `wobble` adds a gentle radius ripple for
-// a more organic/exotic look without pulling loops close together.
-export function buildCoil(start, tubeRadius, { turns, pointsPerTurn = 6, pitchMul = 4.2, radiusMul = 3.6, wobble = 0, taper = 1 }) {
-  const pitch = tubeRadius * pitchMul;
-  const coilRadius = tubeRadius * radiusMul;
-  const points = [];
-  const total = turns * pointsPerTurn;
-  for (let i = 0; i <= total; i++) {
-    const f = i / total;
-    const angle = f * turns * Math.PI * 2;
-    const r = coilRadius * THREE.MathUtils.lerp(1, taper, f) * (1 + wobble * Math.sin(f * Math.PI * 3));
-    const y = start.y - f * turns * pitch;
-    points.push(new THREE.Vector3(start.x + Math.cos(angle) * r, y, start.z + Math.sin(angle) * r));
-  }
-  return { points, coilRadius, endY: points[points.length - 1].y };
-}
-
-// Generates a digestive-tract path whose complexity scales with `level`:
-//  0 = worm      -> short, mostly straight, one gentle bend + a hump
-//  1 = frog/fish -> a few loops + a bigger hump
+// Generates a digestive-tract path whose complexity scales with `level`,
+// each one assembled from the reusable pieces in track.js:
+//  0 = worm      -> short, mostly straight, one gentle climb
+//  1 = frog/fish -> a chicane, then a bigger climb
 //  2 = fox       -> full anatomical coil, with a genuine ascending colon (course-built, see course.js)
 //  3 = bird      -> esophagus + crop + gizzard chambers + short intestine (course-built, see course.js)
-//  4 = alien     -> exaggerated spiral that loops back uphill before the exit
+//  4 = alien     -> spiral that loops back uphill before the exit
 // Every level guarantees at least one stretch where local Y rises against
 // the default orientation, so gravity alone can never solve it — the
 // player always has to tilt the creature to get past that stretch.
@@ -91,9 +40,14 @@ export function generatePath(level = 0, tubeRadius = 1) {
   let points = [];
 
   if (level === 0) {
-    points = buildWave(new THREE.Vector3(0, 7, 0), { introDrop: 0.6, introFrac: 0.12, humpRise: 3.0, humpFrac: 0.16, postDrop: 6.5, xAmp: 0.4, zAmp: 0.3 });
+    points = chainPieces(new THREE.Vector3(0, 7, 0), tubeRadius, [
+      { type: 'climb', params: { introDrop: 0.6, introFrac: 0.12, humpRise: 3.0, humpFrac: 0.16, postDrop: 6.5, xAmp: 0.4, zAmp: 0.3 } },
+    ]);
   } else if (level === 1) {
-    points = buildWave(new THREE.Vector3(0, 7.5, 0), { introDrop: 0.7, introFrac: 0.12, humpRise: 3.8, humpFrac: 0.16, postDrop: 8, xAmp: 0.6, zAmp: 0.5 });
+    points = chainPieces(new THREE.Vector3(0, 7.5, 0), tubeRadius, [
+      { type: 'bend', params: { dx: 1.2, dz: -0.8, drop: 0.8, segments: 5 } },
+      { type: 'climb', params: { introDrop: 0.7, introFrac: 0.12, humpRise: 3.8, humpFrac: 0.16, postDrop: 8, xAmp: 0.6, zAmp: 0.5 } },
+    ]);
   } else if (level === 2) {
     // lead-in: mouth -> esophagus -> stomach
     points.push(new THREE.Vector3(0, 7.5, 0));
@@ -102,16 +56,20 @@ export function generatePath(level = 0, tubeRadius = 1) {
     points.push(new THREE.Vector3(1.2, 1.8, 0.9));
     points.push(new THREE.Vector3(0.8, 0, 0.2));
 
-    const coil = buildCoil(points[points.length - 1], tubeRadius, { turns: 4, pitchMul: 4.2, radiusMul: 3.4, taper: 0.8 });
-    points.push(...coil.points);
+    const rest = chainPieces(points[points.length - 1], tubeRadius, [
+      { type: 'coil', params: { turns: 4, pitchMul: 4.2, radiusMul: 3.4, taper: 0.8 } },
+    ]);
+    const coilEnd = rest[rest.length - 1];
+    points.push(...rest.slice(1));
 
     // large intestine framed wide of the coil so it never overlaps it.
     // The ascending colon genuinely climbs back up from botY to topY —
     // real anatomy, and it's what forces a second tilt to get past.
-    const cx = coil.coilRadius * 2.1;
-    const topY = coil.endY + coil.coilRadius * 1.1;
-    const botY = coil.endY - coil.coilRadius * 2.6;
-    points.push(new THREE.Vector3(0.8, coil.endY - 0.5, 0.2));
+    const coilRadius = tubeRadius * 3.4;
+    const cx = coilRadius * 2.1;
+    const topY = coilEnd.y + coilRadius * 1.1;
+    const botY = coilEnd.y - coilRadius * 2.6;
+    points.push(new THREE.Vector3(0.8, coilEnd.y - 0.5, 0.2));
     points.push(new THREE.Vector3(cx, botY, 0));
     points.push(new THREE.Vector3(cx, topY, 0));
     points.push(new THREE.Vector3(0, topY + cx * 0.15, 0));
@@ -124,30 +82,29 @@ export function generatePath(level = 0, tubeRadius = 1) {
     // Alien: a wide, wobbly spiral that then loops back UP before the
     // final drop to the exit — exotic, impossible-looking anatomy that
     // also guarantees a second required tilt.
-    points.push(new THREE.Vector3(0, 7, 0));
-    points.push(new THREE.Vector3(0, 5, 0));
-    const coil = buildCoil(points[points.length - 1], tubeRadius, {
-      turns: 6,
-      pointsPerTurn: 6,
-      pitchMul: 4.4,
-      radiusMul: 4.2,
-      wobble: 0.16,
-      taper: 0.55,
-    });
-    points.push(...coil.points);
-    const last = coil.points[coil.points.length - 1];
-    points.push(new THREE.Vector3(last.x * 0.6, coil.endY - tubeRadius * 1.2, last.z * 0.6));
-    points.push(new THREE.Vector3(-last.x * 0.4, coil.endY + tubeRadius * 5.5, -last.z * 0.4 + 0.6));
-    points.push(new THREE.Vector3(0.4, coil.endY + tubeRadius * 2.5, -0.3));
-    points.push(new THREE.Vector3(0, coil.endY - tubeRadius * 3, 0));
-    points.push(new THREE.Vector3(0, coil.endY - tubeRadius * 7, 0));
+    points = chainPieces(new THREE.Vector3(0, 7, 0), tubeRadius, [
+      { type: 'straight', params: { drop: 2, segments: 1 } },
+      { type: 'coil', params: { turns: 6, pointsPerTurn: 6, pitchMul: 4.4, radiusMul: 4.2, wobble: 0.16, taper: 0.55 } },
+      {
+        type: 'riseLoop',
+        params: {
+          dipDrop: tubeRadius * 1.2,
+          rise: tubeRadius * 5.5,
+          settleRise: tubeRadius * 2.5,
+          midDrop: tubeRadius * 3,
+          finalDrop: tubeRadius * 7,
+        },
+      },
+    ]);
   } else {
     // Levels 2 (fox) and 3 (bird) are always built as multi-segment
     // courses (see course.js + game.js's COURSE_BUILDERS) and never
     // reach this function in practice. This is just a defensive
     // fallback so an unexpected index still returns a valid path
     // instead of an empty one.
-    points = buildWave(new THREE.Vector3(0, 7, 0), { introDrop: 0.6, introFrac: 0.12, humpRise: 3.0, humpFrac: 0.16, postDrop: 6.5, xAmp: 0.4, zAmp: 0.3 });
+    points = chainPieces(new THREE.Vector3(0, 7, 0), tubeRadius, [
+      { type: 'climb', params: { introDrop: 0.6, introFrac: 0.12, humpRise: 3.0, humpFrac: 0.16, postDrop: 6.5, xAmp: 0.4, zAmp: 0.3 } },
+    ]);
   }
 
   const centered = recenter(points);
