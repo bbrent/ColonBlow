@@ -166,6 +166,13 @@ export class Game {
     const zoom = this.level.camZoom ?? 1.5;
     this.playCameraPos = new THREE.Vector3(0, this.course.height * 0.12 * zoom, this.course.height * zoom);
 
+    // scene.fog.far is a fixed constant (main.js) sized for today's five
+    // levels; a future course tall enough to push the camera past it would
+    // fog the creature into invisibility well before anything else broke.
+    // Only ever widens it — never shrinks it below that tuned default — so
+    // existing levels look exactly as before.
+    this.scene.fog.far = Math.max(this.scene.fog.far, this.playCameraPos.length() * 2.2);
+
     this.foodRadius = this.level.tubeRadius * 0.34;
     this.food.scale.setScalar(this.foodRadius);
     this.foodGlow.scale.setScalar(this.foodRadius * 4.5);
