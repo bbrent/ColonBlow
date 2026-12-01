@@ -192,12 +192,42 @@ export class Game {
     this._setFoodVisible(false);
   }
 
-  // Camera stays locked at the level's framing position/look-at for every
-  // in-play state (reveal, tube, chamber, segment transition) — only the
-  // title/intro states actually move it.
+  // The wide establishing shot of the whole creature — used for reveal and
+  // segment transitions, where the player isn't actively steering and
+  // seeing the whole course (or the next organ coming up) matters more
+  // than a close view. Actual tube/chamber play uses a closer chase/follow
+  // camera instead (see _updateChaseCam/_updateChamberCam).
   _holdPlayCamera() {
+    this.camera.up.set(0, 1, 0);
     this.camera.position.copy(this.playCameraPos);
     this.camera.lookAt(0, 0, 0);
+  }
+
+  // Wave-racer-style follow camera: same viewing angle as the wide
+  // establishing shot (playCameraPos looking at the origin), just pulled
+  // in much closer and re-centered on wherever the food actually is right
+  // now, so it pans down the course with the player instead of holding
+  // one static shot of the whole thing. Framed in fixed world space, same
+  // as the establishing shot was — it doesn't rotate with the maze as the
+  // player tilts, it just follows the food's resulting world position.
+  _updateChaseCam(localFoodPos) {
+    const followOffset = this.playCameraPos.clone().multiplyScalar(0.55);
+    const worldFoodPos = localFoodPos.clone().applyQuaternion(this.mazeGroup.quaternion);
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.copy(worldFoodPos).add(followOffset);
+    this.camera.lookAt(worldFoodPos);
+  }
+
+  // Chamber equivalent: orbits just outside the food's current position on
+  // the chamber's inner wall, always looking at the food, instead of a
+  // single fixed shot of the whole sphere.
+  _updateChamberCam(seg, localFoodPos) {
+    const dir = localFoodPos.clone().normalize();
+    const localCamPos = seg.center.clone().addScaledVector(dir, seg.radius * 1.8);
+    const localLookAt = seg.center.clone().add(localFoodPos);
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.copy(localCamPos.applyQuaternion(this.mazeGroup.quaternion));
+    this.camera.lookAt(localLookAt.applyQuaternion(this.mazeGroup.quaternion));
   }
 
   _setFoodVisible(v) {
@@ -354,6 +384,7 @@ export class Game {
   }
 
   _updateTitle(dt) {
+    this.camera.up.set(0, 1, 0);
     this.mazeGroup.rotation.y += dt * 0.4;
     const angle = this.stateTime * 0.25;
     this.camera.position.set(Math.sin(angle) * 16, 7, Math.cos(angle) * 16);
@@ -361,6 +392,7 @@ export class Game {
   }
 
   _updateIntro(dt) {
+    this.camera.up.set(0, 1, 0);
     this.mazeGroup.rotation.y += dt * 0.15;
     const p = Math.min(this.stateTime / 1.4, 1);
     const ease = 1 - Math.pow(1 - p, 3);
@@ -473,7 +505,7 @@ export class Game {
     this.foodGlowOuter.position.copy(playerPos);
     this.foodLight.position.copy(playerPos);
 
-    this._holdPlayCamera();
+    this._updateChaseCam(playerPos);
 
     if (this.invuln > 0) this.invuln -= dt;
     if (this.invuln <= 0) {
@@ -520,7 +552,7 @@ export class Game {
     this.foodGlowOuter.position.copy(worldFoodPos);
     this.foodLight.position.copy(worldFoodPos);
 
-    this._holdPlayCamera();
+    this._updateChamberCam(seg, worldFoodPos);
 
     if (this.invuln > 0) this.invuln -= dt;
     if (this.invuln <= 0) {
