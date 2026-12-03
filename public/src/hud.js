@@ -2,6 +2,7 @@ export function createHud() {
   const el = {
     title: document.getElementById('title-screen'),
     startBtn: document.getElementById('start-btn'),
+    dailyBtn: document.getElementById('daily-btn'),
     hudBar: document.getElementById('hud-bar'),
     progressFill: document.getElementById('progress-fill'),
     timeFill: document.getElementById('time-fill'),
@@ -48,10 +49,15 @@ export function createHud() {
       el.boostIcon.classList.add('active');
       setTimeout(() => el.boostIcon.classList.remove('active'), 300);
     },
-    showEnd(won, levelName, campaignComplete = false) {
+    showEnd(won, levelName, campaignComplete = false, daily = false) {
       el.hudBar.classList.add('hidden');
       el.end.classList.remove('hidden');
-      if (won && campaignComplete) {
+      if (daily) {
+        el.endTitle.textContent = won ? 'DAILY COMPLETE!' : "TIME'S UP!";
+        el.endSub.textContent = won
+          ? "You cleared today's run in time. Come back tomorrow for a new one!"
+          : "Today's run got the better of you — come back tomorrow for a new one, or try again now.";
+      } else if (won && campaignComplete) {
         el.endTitle.textContent = 'FULLY DIGESTED!';
         el.endSub.textContent = `You guided the food through every creature, from ${levelName ? 'worm to ' + levelName : 'worm to alien'}. Campaign complete!`;
       } else if (won) {
@@ -62,13 +68,16 @@ export function createHud() {
         el.endSub.textContent = `Constipation strikes! The food never made it through the ${levelName}.`;
       }
       el.endTitle.className = won ? 'win' : 'lose';
-      el.restartBtn.textContent = won && campaignComplete ? 'Play Again' : won ? 'Continue' : 'Retry';
+      el.restartBtn.textContent = daily ? (won ? 'Back to Title' : 'Retry') : won && campaignComplete ? 'Play Again' : won ? 'Continue' : 'Retry';
     },
     hideEnd() {
       el.end.classList.add('hidden');
     },
     bindStart(fn) {
       el.startBtn.addEventListener('click', fn);
+    },
+    bindDaily(fn) {
+      el.dailyBtn.addEventListener('click', fn);
     },
     bindRestart(fn) {
       el.restartBtn.addEventListener('click', fn);

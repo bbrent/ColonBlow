@@ -31,6 +31,7 @@ const hud = createHud();
 const game = new Game({ scene, camera, hud });
 
 hud.bindStart(() => game.startIntro());
+hud.bindDaily(() => game.startDaily());
 hud.bindRestart(() => {
   if (game.state === STATE.LOSE) game.retryLevel();
   else game.restartCampaign();

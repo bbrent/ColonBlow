@@ -4,6 +4,7 @@ import { buildTubeMesh, buildObstacles } from './tube.js';
 import { buildChamber } from './chamber.js';
 import { buildFoxCourse, buildBirdCourse } from './course.js';
 import { BUILDERS } from './character.js';
+import { buildDailyCourse } from './courseGen.js';
 
 const STATE = {
   TITLE: 'title',
@@ -38,6 +39,12 @@ const COURSE_BUILDERS = {
   2: buildFoxCourse,
   3: buildBirdCourse,
 };
+
+// Not part of the numbered campaign (LEVELS/BUILDERS/COURSE_BUILDERS,
+// indexed 0-4) — a standalone run with a course generated fresh from
+// today's date, same for every player until the date rolls over. See
+// startDaily/_loadDaily.
+const DAILY_LEVEL = { name: 'Daily', tubeRadius: 0.4, timeLimit: 70, obstacles: 14, camZoom: 1.45 };
 
 export class Game {
   constructor({ scene, camera, hud }) {
@@ -113,10 +120,10 @@ export class Game {
     for (const m of this.character.opaqueMaterials) m.dispose();
   }
 
-  _singleTubeCourse(index) {
-    const { curve, height } = generatePath(index, this.level.tubeRadius);
+  _singleTubeCourse(index, level) {
+    const { curve, height } = generatePath(index, level.tubeRadius);
     return {
-      segments: [{ mode: 'tube', curve, tubeRadius: this.level.tubeRadius, obstacleCount: this.level.obstacles, label: 'Done' }],
+      segments: [{ mode: 'tube', curve, tubeRadius: level.tubeRadius, obstacleCount: level.obstacles, label: 'Done' }],
       height,
     };
   }
@@ -152,13 +159,34 @@ export class Game {
   _loadLevel(index) {
     this._disposeLevel();
     this.levelIndex = index;
-    this.level = LEVELS[index];
+    this.isDaily = false;
+    const level = LEVELS[index];
 
     const courseBuilder = COURSE_BUILDERS[index];
-    this.course = courseBuilder ? courseBuilder(this.level.tubeRadius) : this._singleTubeCourse(index);
+    const course = courseBuilder ? courseBuilder(level.tubeRadius) : this._singleTubeCourse(index, level);
+    const character = BUILDERS[index](course.height);
+    this._finishLoadingCourse(level, course, character);
+  }
+
+  // Standalone run, not a numbered campaign level: see DAILY_LEVEL's
+  // comment. Reuses the worm's look since courseGen.js only generates
+  // tube segments (no chamber organs) — the course itself is what's
+  // different every day, not the creature.
+  _loadDaily() {
+    this._disposeLevel();
+    this.levelIndex = -1;
+    this.isDaily = true;
+    const course = buildDailyCourse(DAILY_LEVEL.tubeRadius);
+    const character = BUILDERS[0](course.height);
+    this._finishLoadingCourse(DAILY_LEVEL, course, character);
+  }
+
+  _finishLoadingCourse(level, course, character) {
+    this.level = level;
+    this.course = course;
     for (const seg of this.course.segments) this._buildSegmentMeshes(seg);
 
-    this.character = BUILDERS[index](this.course.height);
+    this.character = character;
     this.mazeGroup.add(this.character.group);
 
     // camera framing scales with this level's own course height, since
@@ -338,8 +366,16 @@ export class Game {
     this.hud.setLevelName(this.level.name);
   }
 
+  startDaily() {
+    this._loadDaily();
+    this._setState(STATE.INTRO);
+    this.hud.hideTitle();
+    this.hud.setLevelName(this.level.name);
+  }
+
   retryLevel() {
-    this._loadLevel(this.levelIndex);
+    if (this.isDaily) this._loadDaily();
+    else this._loadLevel(this.levelIndex);
     this.hud.hideEnd();
     this._setState(STATE.INTRO);
     this.hud.setLevelName(this.level.name);
@@ -451,7 +487,7 @@ export class Game {
     this.hud.updateHUD(progress, Math.max(0, this.timeLeft), this.level.timeLimit);
     if (this.timeLeft <= 0) {
       this._setState(STATE.LOSE);
-      this.hud.showEnd(false, this.level.name);
+      this.hud.showEnd(false, this.level.name, false, this.isDaily);
     }
   }
 
@@ -612,6 +648,11 @@ export class Game {
 
   _onLevelWon() {
     this._setFoodVisible(false);
+    if (this.isDaily) {
+      this._setState(STATE.WIN);
+      this.hud.showEnd(true, this.level.name, false, true);
+      return;
+    }
     const isLast = this.levelIndex >= LEVELS.length - 1;
     if (isLast) {
       this._setState(STATE.WIN);
