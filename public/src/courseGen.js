@@ -494,14 +494,28 @@ export function dailySeedFromDate(date = new Date()) {
   return date.getUTCFullYear() * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
 }
 
-// Today's (or any given date's) procedurally generated course, in the
-// same {segments, height} shape game.js's other course builders return.
-export function buildDailyCourse(tubeRadius, date = new Date()) {
-  const rng = mulberry32(dailySeedFromDate(date));
+// Shared by buildDailyCourse and buildRandomCourse below — same shape,
+// same obstacle-count spread, the only difference is which rng feeds it
+// (a seeded one for a reproducible daily course, or plain Math.random
+// for a fresh one every time).
+function buildGeneratedCourse(tubeRadius, rng) {
   const { curve, height } = generateProceduralPath(tubeRadius, { rng });
   const obstacleCount = Math.round(10 + rng() * 8);
   return {
     segments: [{ mode: 'tube', curve, tubeRadius, obstacleCount, label: 'Done' }],
     height,
   };
+}
+
+// Today's (or any given date's) procedurally generated course, in the
+// same {segments, height} shape game.js's other course builders return.
+export function buildDailyCourse(tubeRadius, date = new Date()) {
+  return buildGeneratedCourse(tubeRadius, mulberry32(dailySeedFromDate(date)));
+}
+
+// A fresh procedurally generated course, different every time it's
+// called — the "Start" button's default mode, as opposed to the Daily
+// Challenge's shared once-a-day seed.
+export function buildRandomCourse(tubeRadius, rng = Math.random) {
+  return buildGeneratedCourse(tubeRadius, rng);
 }

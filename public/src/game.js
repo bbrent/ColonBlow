@@ -4,7 +4,7 @@ import { buildTubeMesh, buildObstacles } from './tube.js';
 import { buildChamber } from './chamber.js';
 import { buildFoxCourse, buildBirdCourse } from './course.js';
 import { BUILDERS } from './character.js';
-import { buildDailyCourse } from './courseGen.js';
+import { buildDailyCourse, buildRandomCourse } from './courseGen.js';
 
 const STATE = {
   TITLE: 'title',
@@ -45,6 +45,11 @@ const COURSE_BUILDERS = {
 // today's date, same for every player until the date rolls over. See
 // startDaily/_loadDaily.
 const DAILY_LEVEL = { name: 'Daily', tubeRadius: 0.4, timeLimit: 70, obstacles: 14, camZoom: 1.45 };
+
+// The default "Start" mode: a standalone run on a procedurally
+// generated course, same shape as DAILY_LEVEL but reseeded fresh every
+// time instead of sharing one seed per calendar day. See _loadRandom.
+const RANDOM_LEVEL = { name: 'Run', tubeRadius: 0.4, timeLimit: 70, obstacles: 14, camZoom: 1.45 };
 
 export class Game {
   constructor({ scene, camera, hud }) {
@@ -159,7 +164,7 @@ export class Game {
   _loadLevel(index) {
     this._disposeLevel();
     this.levelIndex = index;
-    this.isDaily = false;
+    this.runMode = 'campaign';
     const level = LEVELS[index];
 
     const courseBuilder = COURSE_BUILDERS[index];
@@ -175,10 +180,21 @@ export class Game {
   _loadDaily() {
     this._disposeLevel();
     this.levelIndex = -1;
-    this.isDaily = true;
+    this.runMode = 'daily';
     const course = buildDailyCourse(DAILY_LEVEL.tubeRadius);
     const character = BUILDERS[0](course.height);
     this._finishLoadingCourse(DAILY_LEVEL, course, character);
+  }
+
+  // The default "Start" mode: see RANDOM_LEVEL's comment — same shape
+  // as _loadDaily, just reseeded fresh every call instead of once a day.
+  _loadRandom() {
+    this._disposeLevel();
+    this.levelIndex = -1;
+    this.runMode = 'random';
+    const course = buildRandomCourse(RANDOM_LEVEL.tubeRadius);
+    const character = BUILDERS[0](course.height);
+    this._finishLoadingCourse(RANDOM_LEVEL, course, character);
   }
 
   _finishLoadingCourse(level, course, character) {
@@ -360,7 +376,10 @@ export class Game {
     this.hud.pulseBoost();
   }
 
+  // "Start" button: a fresh procedurally generated course every time,
+  // not the old numbered campaign (see RANDOM_LEVEL's comment).
   startIntro() {
+    this._loadRandom();
     this._setState(STATE.INTRO);
     this.hud.hideTitle();
     this.hud.setLevelName(this.level.name);
@@ -374,11 +393,27 @@ export class Game {
   }
 
   retryLevel() {
-    if (this.isDaily) this._loadDaily();
+    if (this.runMode === 'daily') this._loadDaily();
+    else if (this.runMode === 'random') this._loadRandom();
     else this._loadLevel(this.levelIndex);
     this.hud.hideEnd();
     this._setState(STATE.INTRO);
     this.hud.setLevelName(this.level.name);
+  }
+
+  // Called after a WIN, where retryLevel's LOSE-flavored reload isn't
+  // right: a random run should immediately deal a new course (it has no
+  // "campaign" to return to), while daily and campaign wins still go
+  // back to the title screen as before.
+  restartRun() {
+    if (this.runMode === 'random') {
+      this._loadRandom();
+      this.hud.hideEnd();
+      this._setState(STATE.INTRO);
+      this.hud.setLevelName(this.level.name);
+    } else {
+      this.restartCampaign();
+    }
   }
 
   restartCampaign() {
@@ -487,7 +522,7 @@ export class Game {
     this.hud.updateHUD(progress, Math.max(0, this.timeLeft), this.level.timeLimit);
     if (this.timeLeft <= 0) {
       this._setState(STATE.LOSE);
-      this.hud.showEnd(false, this.level.name, false, this.isDaily);
+      this.hud.showEnd(false, this.level.name, false, this.runMode);
     }
   }
 
@@ -648,15 +683,15 @@ export class Game {
 
   _onLevelWon() {
     this._setFoodVisible(false);
-    if (this.isDaily) {
+    if (this.runMode !== 'campaign') {
       this._setState(STATE.WIN);
-      this.hud.showEnd(true, this.level.name, false, true);
+      this.hud.showEnd(true, this.level.name, false, this.runMode);
       return;
     }
     const isLast = this.levelIndex >= LEVELS.length - 1;
     if (isLast) {
       this._setState(STATE.WIN);
-      this.hud.showEnd(true, this.level.name, true);
+      this.hud.showEnd(true, this.level.name, true, this.runMode);
     } else {
       this._setState(STATE.LEVEL_CLEAR);
       this.hud.showMessage(`${this.level.name.toUpperCase()} DELIVERED! Get ready for ${LEVELS[this.levelIndex + 1].name}...`);

@@ -49,14 +49,19 @@ export function createHud() {
       el.boostIcon.classList.add('active');
       setTimeout(() => el.boostIcon.classList.remove('active'), 300);
     },
-    showEnd(won, levelName, campaignComplete = false, daily = false) {
+    showEnd(won, levelName, campaignComplete = false, mode = 'campaign') {
       el.hudBar.classList.add('hidden');
       el.end.classList.remove('hidden');
-      if (daily) {
+      if (mode === 'daily') {
         el.endTitle.textContent = won ? 'DAILY COMPLETE!' : "TIME'S UP!";
         el.endSub.textContent = won
           ? "You cleared today's run in time. Come back tomorrow for a new one!"
           : "Today's run got the better of you — come back tomorrow for a new one, or try again now.";
+      } else if (mode === 'random') {
+        el.endTitle.textContent = won ? 'RUN COMPLETE!' : "TIME'S UP!";
+        el.endSub.textContent = won
+          ? 'You guided the food through a freshly generated course. Play again for a brand new one!'
+          : 'Constipation strikes! The food never made it through — give the next course a try.';
       } else if (won && campaignComplete) {
         el.endTitle.textContent = 'FULLY DIGESTED!';
         el.endSub.textContent = `You guided the food through every creature, from ${levelName ? 'worm to ' + levelName : 'worm to alien'}. Campaign complete!`;
@@ -68,7 +73,12 @@ export function createHud() {
         el.endSub.textContent = `Constipation strikes! The food never made it through the ${levelName}.`;
       }
       el.endTitle.className = won ? 'win' : 'lose';
-      el.restartBtn.textContent = daily ? (won ? 'Back to Title' : 'Retry') : won && campaignComplete ? 'Play Again' : won ? 'Continue' : 'Retry';
+      el.restartBtn.textContent =
+        mode === 'daily'
+          ? won ? 'Back to Title' : 'Retry'
+          : mode === 'random'
+            ? won ? 'Play Again' : 'Retry'
+            : won && campaignComplete ? 'Play Again' : won ? 'Continue' : 'Retry';
     },
     hideEnd() {
       el.end.classList.add('hidden');

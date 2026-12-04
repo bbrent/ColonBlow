@@ -34,7 +34,7 @@ hud.bindStart(() => game.startIntro());
 hud.bindDaily(() => game.startDaily());
 hud.bindRestart(() => {
   if (game.state === STATE.LOSE) game.retryLevel();
-  else game.restartCampaign();
+  else game.restartRun();
 });
 hud.bindBoost(() => game.tryBoost());
 hud.showTitle();
