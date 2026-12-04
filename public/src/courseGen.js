@@ -13,16 +13,17 @@ import { boxCenter, recenterBy, boundsHeight } from './path.js';
 // Known limitation: this checks the straight-line path between control
 // points, not the smoothed Catmull-Rom curve the game actually renders
 // through them, which can overshoot past its control points at sharp
-// direction changes. A 240-run stress test (see courseGenTest in the
-// scratchpad used to build this) found the rendered curve dips back
-// within touching distance of itself in roughly 1 run in 10 — always
-// only marginally (97-99% of the touching threshold), never a deep
-// crossing. Widening the block padding to compensate was tried and made
-// it worse (it shifts the piece-type mix toward sharper, more
-// overshoot-prone pieces instead of adding real margin) — fixing this
-// properly means checking the actual rendered curve, not just its
-// control points, which is a reasonable next step but didn't feel worth
-// blocking this prototype on.
+// direction changes. A 240-run stress test found the rendered curve
+// dips back within touching distance of itself in roughly 1 run in 5,
+// usually only marginally (most in the 80-98% range of the touching
+// threshold, i.e. close but not a deep crossing). This rate shifts
+// around with blockSize/radiusBlocks tuning, but not in a predictable
+// "more margin always helps" way — margin changes which random
+// candidates get accepted in the first place, which can cascade into a
+// completely different (and sometimes worse) piece sequence for the
+// same seed. Fixing this properly means checking the actual rendered
+// curve, not just its control points, which is a reasonable next step
+// but didn't feel worth blocking this prototype on.
 
 // climb forces a real uphill stretch (see track.js's buildClimb) by
 // rising back above where it started — fine as the very first piece,
@@ -199,7 +200,13 @@ export function generateProceduralRun(
   start,
   tubeRadius,
   {
-    blockSize = tubeRadius,
+    // The tube's own diameter (2*tubeRadius) is at most half a block
+    // wide — so even two pieces in blocks right next to each other
+    // (nothing between them occupied) still leave at least a block's
+    // width of clear space between their walls, instead of ending up
+    // just barely not touching. That's what keeps generated courses
+    // reading as visually separate passages rather than a tangle.
+    blockSize = tubeRadius * 4,
     radiusBlocks = 1,
     targetDrop = tubeRadius * 60,
     maxPieces = 40,
