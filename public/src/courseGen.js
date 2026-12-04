@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { chainPieces } from './track.js';
-import { boxCenter, recenterBy, boundsHeight } from './path.js';
+import { boxCenter, recenterBy, boundsHeight, LEVELS } from './path.js';
 
 // Procedural tract generation: picks a random sequence of track.js pieces
 // and chains them together, the same way the hand-authored courses do —
@@ -494,28 +494,61 @@ export function dailySeedFromDate(date = new Date()) {
   return date.getUTCFullYear() * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
 }
 
-// Shared by buildDailyCourse and buildRandomCourse below — same shape,
-// same obstacle-count spread, the only difference is which rng feeds it
-// (a seeded one for a reproducible daily course, or plain Math.random
-// for a fresh one every time).
-function buildGeneratedCourse(tubeRadius, rng) {
-  const { curve, height } = generateProceduralPath(tubeRadius, { rng });
+// --- Body plans: each species' own bounding volume to generate inside ---
+
+// How wide/deep a generated course's bounding box is, as a fraction of
+// its own targetDrop (height) — one entry per BUILDERS/LEVELS index
+// (worm, frog, fox, bird, alien), so the maze actually reads as built
+// inside THAT creature's silhouette instead of every species sharing one
+// generic box. Ratios were measured directly off each creature's own
+// (pre-scale) geometry in character.js — e.g. the frog's round, squat
+// body measures almost as wide as it is tall, while the worm's is a
+// slim column about a sixth as wide as it is tall — then halved, since
+// courseGen's boundsHalfWidth/boundsHalfDepth are half-extents.
+export const BODY_PLANS = [
+  { halfWidthRatio: 0.17, halfDepthRatio: 0.18 }, // Worm: slim column
+  { halfWidthRatio: 0.55, halfDepthRatio: 0.49 }, // Frog: round and squat
+  { halfWidthRatio: 0.29, halfDepthRatio: 0.23 }, // Fox: long, narrower
+  { halfWidthRatio: 0.45, halfDepthRatio: 0.33 }, // Bird: round body, wide wings
+  { halfWidthRatio: 0.39, halfDepthRatio: 0.41 }, // Alien: round blob
+];
+
+// Shared by buildDailyCourse and buildRandomCourse below: picks which
+// species' body plan to build inside (from the SAME rng stream that
+// then drives generation, so a seeded rng picks the same species every
+// time it's given that seed) and shapes the course's bounds and tube
+// radius to that species' own LEVELS entry — the maze's proportions
+// come from the body it's built inside, not a size handed in by the
+// caller.
+function buildGeneratedCourse(rng) {
+  const bodyIndex = Math.floor(rng() * BODY_PLANS.length);
+  const plan = BODY_PLANS[bodyIndex];
+  const tubeRadius = LEVELS[bodyIndex].tubeRadius;
+  const targetDrop = tubeRadius * 60;
+  const boundsHalfWidth = targetDrop * plan.halfWidthRatio;
+  const boundsHalfDepth = targetDrop * plan.halfDepthRatio;
+  const { curve, height } = generateProceduralPath(tubeRadius, { rng, targetDrop, boundsHalfWidth, boundsHalfDepth });
   const obstacleCount = Math.round(10 + rng() * 8);
   return {
+    bodyIndex,
+    tubeRadius,
     segments: [{ mode: 'tube', curve, tubeRadius, obstacleCount, label: 'Done' }],
     height,
   };
 }
 
 // Today's (or any given date's) procedurally generated course, in the
-// same {segments, height} shape game.js's other course builders return.
-export function buildDailyCourse(tubeRadius, date = new Date()) {
-  return buildGeneratedCourse(tubeRadius, mulberry32(dailySeedFromDate(date)));
+// same {segments, height} shape game.js's other course builders return,
+// plus a `bodyIndex` saying which species' body it was built inside
+// (same index as BUILDERS/LEVELS) so the caller knows which creature to
+// show.
+export function buildDailyCourse(date = new Date()) {
+  return buildGeneratedCourse(mulberry32(dailySeedFromDate(date)));
 }
 
 // A fresh procedurally generated course, different every time it's
 // called — the "Start" button's default mode, as opposed to the Daily
 // Challenge's shared once-a-day seed.
-export function buildRandomCourse(tubeRadius, rng = Math.random) {
-  return buildGeneratedCourse(tubeRadius, rng);
+export function buildRandomCourse(rng = Math.random) {
+  return buildGeneratedCourse(rng);
 }

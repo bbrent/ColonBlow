@@ -40,16 +40,12 @@ const COURSE_BUILDERS = {
   3: buildBirdCourse,
 };
 
-// Not part of the numbered campaign (LEVELS/BUILDERS/COURSE_BUILDERS,
-// indexed 0-4) — a standalone run with a course generated fresh from
-// today's date, same for every player until the date rolls over. See
-// startDaily/_loadDaily.
-const DAILY_LEVEL = { name: 'Daily', tubeRadius: 0.4, timeLimit: 70, obstacles: 14, camZoom: 1.45 };
-
-// The default "Start" mode: a standalone run on a procedurally
-// generated course, same shape as DAILY_LEVEL but reseeded fresh every
-// time instead of sharing one seed per calendar day. See _loadRandom.
-const RANDOM_LEVEL = { name: 'Run', tubeRadius: 0.4, timeLimit: 70, obstacles: 14, camZoom: 1.45 };
+// Shared "gameplay budget" for every procedurally generated course
+// (daily or random), whichever species' body plan it got built inside
+// of — only the body plan's own proportions, and the matching creature
+// mesh/tubeRadius/camZoom from LEVELS, vary by species (see
+// courseGen.js's BODY_PLANS and _loadGeneratedCourse below).
+const GENERATED_TIME_LIMIT = 70;
 
 export class Game {
   constructor({ scene, camera, hud }) {
@@ -173,28 +169,36 @@ export class Game {
     this._finishLoadingCourse(level, course, character);
   }
 
-  // Standalone run, not a numbered campaign level: see DAILY_LEVEL's
-  // comment. Reuses the worm's look since courseGen.js only generates
-  // tube segments (no chamber organs) — the course itself is what's
-  // different every day, not the creature.
-  _loadDaily() {
+  // Standalone run, not a numbered campaign level — courseGen.js picks
+  // which species' body plan (BODY_PLANS) the course gets built inside
+  // of and returns its index (course.bodyIndex), so the creature shown
+  // is whichever one the maze actually fits, not always the worm.
+  // courseGen.js only generates tube segments (no chamber organs), so
+  // frog/fox/bird/alien all get the same single-tube treatment the worm
+  // does here — just shaped to that species' own silhouette.
+  _loadGeneratedCourse(mode, course) {
     this._disposeLevel();
     this.levelIndex = -1;
-    this.runMode = 'daily';
-    const course = buildDailyCourse(DAILY_LEVEL.tubeRadius);
-    const character = BUILDERS[0](course.height);
-    this._finishLoadingCourse(DAILY_LEVEL, course, character);
+    this.runMode = mode;
+    const species = LEVELS[course.bodyIndex];
+    const level = {
+      name: mode === 'daily' ? `Daily: ${species.name}` : species.name,
+      tubeRadius: course.tubeRadius,
+      timeLimit: GENERATED_TIME_LIMIT,
+      camZoom: species.camZoom,
+    };
+    const character = BUILDERS[course.bodyIndex](course.height);
+    this._finishLoadingCourse(level, course, character);
   }
 
-  // The default "Start" mode: see RANDOM_LEVEL's comment — same shape
-  // as _loadDaily, just reseeded fresh every call instead of once a day.
+  // Same seeded course for everyone until the date rolls over.
+  _loadDaily() {
+    this._loadGeneratedCourse('daily', buildDailyCourse());
+  }
+
+  // The default "Start" mode: a fresh course (and species) every call.
   _loadRandom() {
-    this._disposeLevel();
-    this.levelIndex = -1;
-    this.runMode = 'random';
-    const course = buildRandomCourse(RANDOM_LEVEL.tubeRadius);
-    const character = BUILDERS[0](course.height);
-    this._finishLoadingCourse(RANDOM_LEVEL, course, character);
+    this._loadGeneratedCourse('random', buildRandomCourse());
   }
 
   _finishLoadingCourse(level, course, character) {
